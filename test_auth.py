@@ -1,4 +1,5 @@
 """python test_auth.py : teste auth.py contre un faux site local."""
+import json
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -46,6 +47,26 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     for bad in ("", "valeur-seule", "session="):
         try:
             auth.parse_cookies(bad, site)
+            raise AssertionError(f"accepté à tort : {bad!r}")
+        except SystemExit:
+            pass
+
+    export = Path(tmp) / "cookie.json"
+    cookie = {"name": "session", "value": "ok", "domain": "127.0.0.1", "hostOnly": True, "path": "/", "secure": False,
+              "httpOnly": True, "sameSite": "unspecified", "expirationDate": 4102444800.5, "storeId": "0", "id": 1}
+    session_cookie = {**cookie, "name": "b", "sameSite": "lax", "session": True}
+    del session_cookie["expirationDate"]
+    null_cookie = {**cookie, "name": "c", "sameSite": None}
+    for data in ([cookie, session_cookie, null_cookie], {"cookies": [cookie]}):
+        export.write_text(json.dumps(data))
+        context = browser.new_context()
+        context.add_cookies(auth.read_export(export))
+        auth.save(context)
+        assert auth.is_logged_in(browser.new_context(storage_state=auth.load()), f"{site}/prive")
+    for bad in ("", "[]", "{}", "[1]", '[{"name": "a"}]'):
+        export.write_text(bad)
+        try:
+            auth.read_export(export)
             raise AssertionError(f"accepté à tort : {bad!r}")
         except SystemExit:
             pass
