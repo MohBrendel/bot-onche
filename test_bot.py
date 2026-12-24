@@ -10,16 +10,28 @@ from playwright.sync_api import Error, sync_playwright
 
 import bot
 
+PAGE = """
+<input type="search">
+<div class="message" id="message_5">
+  <div class="message-top"><div class="actions"><button class="reply" onclick="reply_form.hidden = false">Répondre</button></div></div>
+  <div class="message"><div class="message-top"><div class="actions"><button class="reply">Répondre</button></div></div>
+    @Bot image corse</div>
+  <p><a>@Bot</a> image <b>Pyrénées</b></p>
+</div>
+<div id="reply_form" hidden><div id="editor" contenteditable="true">@Pseudo&nbsp;</div>
+  <button onclick="file.hidden = false">Joindre un fichier</button><input id="file" type="file" hidden>
+  <button onclick="document.title = 'envoyé'">Envoyer</button></div>
+"""
 reply = {"status": 200, "body": ""}
 
 
 class FakeApi(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path.startswith("/message/"):
+        if self.path.startswith(("/message/", "/topic/")):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            self.wfile.write('<p id="message_5"><a>@Bot</a> image <b>Pyrénées</b></p>'.encode())
+            self.wfile.write(PAGE.encode())
             return
         body = reply["body"].encode()
         etag = f'"{hashlib.md5(body).hexdigest()}"'
@@ -64,6 +76,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     for name in ("a.JPG", "notes.txt"):
         (bot.IMAGES / "corse" / name).touch()
     assert bot.pick_image("corse").name == "a.JPG"
+
+    bot.prepare_reply(page, f"{bot.SITE}/topic/1/titre/8#message_5", bot.pick_image("corse"))
+    assert page.locator("#editor").inner_text().split() == ["@Pseudo", *bot.REPLY.split()]
+    assert page.locator("#file").evaluate("f => f.files[0].name") == "a.JPG"
+    assert page.title() != "envoyé"
 
     seen = []
     bot.handle = lambda page, n: seen.append(n["id"])

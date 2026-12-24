@@ -1,6 +1,7 @@
-"""python bot.py : repère les mentions « @pseudo image corse » ou « @pseudo image pyrénées » (Ctrl+C pour arrêter).
+"""python bot.py                               repère les mentions « @pseudo image corse » ou « @pseudo image pyrénées »
+python bot.py essai URL_MESSAGE corse       prépare une réponse dans un navigateur visible, sans l'envoyer
 
-Ne publie rien pour l'instant : affiche l'image qui serait envoyée.
+Le bot ne publie rien : il affiche l'image qui serait envoyée. Ctrl+C pour arrêter.
 """
 import os
 import random
@@ -18,6 +19,7 @@ SITE = "https://onche.org"
 LAST_ID = Path(__file__).with_name("last_id.txt")
 FIRST_ID = 15412327  # point de départ tant que last_id.txt n'existe pas
 INTERVAL = 60
+REPLY = "Et voilà ! (réponse automatique)"
 IMAGES = Path(__file__).with_name("images")  # images/corse et images/pyrenees
 
 
@@ -59,13 +61,45 @@ def pick_image(theme):
     return random.choice(images) if images else None
 
 
+def open_message(page, url):
+    page.goto(url)
+    return page.locator("#message_" + re.search(r"message[/_](\d+)", url)[1])
+
+
 def read_message(page, notification):
-    page.goto(SITE + notification["href"])
-    message_id = re.search(r"/message/(\d+)", notification["href"])[1]
+    message = open_message(page, SITE + notification["href"])
     try:
-        return page.locator(f"#message_{message_id}").inner_text(timeout=10_000)
+        # Sans les messages cités : une commande citée ne doit pas déclencher de réponse.
+        return message.evaluate(
+            "el => { el.querySelectorAll('.message, blockquote').forEach(q => q.remove()); return el.innerText }",
+            timeout=10_000,
+        )
     except TimeoutError:
         return None
+
+
+def prepare_reply(page, url, image):
+    message = open_message(page, url)
+    message.locator("> .message-top > .actions > .reply").click()
+    editor = page.locator("textarea:visible, [contenteditable=true]:visible").last
+    editor.press("Control+End")  # garde la citation ou la mention déjà insérée par le site
+    editor.press_sequentially(REPLY)
+    page.get_by_role("button", name="Joindre un fichier").click()
+    page.locator("input[type=file]").set_input_files(image)
+
+
+def rehearse(url, theme):
+    image = pick_image(theme) or sys.exit(f"Aucune image dans {IMAGES / theme}")
+    state = auth.load()
+    with sync_playwright() as p:
+        page = p.chromium.launch(headless=False).new_context(storage_state=state).new_page()
+        try:
+            prepare_reply(page, url, image)
+            page.wait_for_timeout(5000)
+            print("Boutons « Envoyer » trouvés :", page.get_by_role("button", name="Envoyer").count())
+        except Error as e:
+            print("Étape bloquée :", e.message)
+        input("Regarde le navigateur, puis appuie sur Entrée ici pour le fermer... ")
 
 
 def handle(page, notification):
@@ -104,7 +138,13 @@ def main():
 
 
 if __name__ == "__main__":
+    args = sys.argv[1:]
     try:
-        main()
+        if not args:
+            main()
+        elif len(args) == 3 and args[0] == "essai" and args[2] in ("corse", "pyrenees") and re.search(r"message[/_]\d+", args[1]):
+            rehearse(*args[1:])
+        else:
+            sys.exit(__doc__)
     except KeyboardInterrupt:
         pass

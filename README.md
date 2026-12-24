@@ -19,6 +19,7 @@ python test_auth.py                     # test sur un faux site local
 
 ```bash
 python bot.py        # repère les mentions, vérifiées chaque minute (ne publie rien)
+python bot.py essai URL_MESSAGE corse   # prépare une réponse à l'écran, sans l'envoyer
 python test_bot.py   # test sur une fausse API locale
 ```
 
