@@ -14,3 +14,12 @@ python test_auth.py                     # test sur un faux site local
 ```
 
 `auth.json` et `cookie.json` donnent accès au compte : ils sont ignorés par Git, ne les partage jamais.
+
+## Bot
+
+```bash
+python bot.py        # affiche les nouvelles notifications, vérifiées chaque minute
+python test_bot.py   # test sur une fausse API locale
+```
+
+La dernière notification traitée est gardée dans `last_id.txt`. Supprime ce fichier pour repartir de `FIRST_ID`.

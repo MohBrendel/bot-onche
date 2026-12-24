@@ -2,3 +2,4 @@ auth.json
 cookie*.json
 __pycache__/
 .venv/
+last_id.*
