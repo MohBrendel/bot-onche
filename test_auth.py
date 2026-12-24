@@ -4,7 +4,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error, sync_playwright
 
 import auth
 
@@ -37,7 +37,35 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     context.new_page().goto(f"{site}/connecte")
     auth.save(context)
 
-    assert auth.is_logged_in(browser.new_context(storage_state=auth.AUTH), f"{site}/prive")
+    assert auth.is_logged_in(browser.new_context(storage_state=auth.load()), f"{site}/prive")
+
+    context = browser.new_context()
+    context.add_cookies(auth.parse_cookies("theme=a=b; session=ok", site))
+    auth.save(context)
+    assert auth.is_logged_in(browser.new_context(storage_state=auth.load()), f"{site}/prive")
+    for bad in ("", "valeur-seule", "session="):
+        try:
+            auth.parse_cookies(bad, site)
+            raise AssertionError(f"accepté à tort : {bad!r}")
+        except SystemExit:
+            pass
+
+    # Navigateur fermé trop tôt : la session déjà enregistrée reste intacte.
+    before = auth.AUTH.read_text()
+    context.close()
+    try:
+        auth.save(context)
+        raise AssertionError("save() aurait dû échouer")
+    except Error:
+        assert auth.AUTH.read_text() == before
     browser.close()
+
+    for bad in ("", "un-token-brut", "[]"):
+        auth.AUTH.write_text(bad)
+        try:
+            auth.load()
+            raise AssertionError(f"accepté à tort : {bad!r}")
+        except SystemExit:
+            pass
 
 print("OK")
