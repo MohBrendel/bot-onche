@@ -18,8 +18,11 @@ python test_auth.py                     # test sur un faux site local
 ## Bot
 
 ```bash
-python bot.py        # affiche les nouvelles notifications, vérifiées chaque minute
+python bot.py        # repère les mentions, vérifiées chaque minute (ne publie rien)
 python test_bot.py   # test sur une fausse API locale
 ```
+
+Commandes reconnues : `@pseudo image corse` et `@pseudo image pyrénées`.
+Les images sont tirées au hasard dans `images/corse/` et `images/pyrenees/`.
 
 La dernière notification traitée est gardée dans `last_id.txt`. Supprime ce fichier pour repartir de `FIRST_ID`.

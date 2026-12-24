@@ -1,10 +1,16 @@
-"""python bot.py : affiche les nouvelles notifications d'onche.org, vérifiées chaque minute (Ctrl+C pour arrêter)."""
+"""python bot.py : repère les mentions « @pseudo image corse » ou « @pseudo image pyrénées » (Ctrl+C pour arrêter).
+
+Ne publie rien pour l'instant : affiche l'image qui serait envoyée.
+"""
 import os
+import random
+import re
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
-from playwright.sync_api import Error, sync_playwright
+from playwright.sync_api import Error, TimeoutError, sync_playwright
 
 import auth
 
@@ -12,6 +18,7 @@ SITE = "https://onche.org"
 LAST_ID = Path(__file__).with_name("last_id.txt")
 FIRST_ID = 15412327  # point de départ tant que last_id.txt n'existe pas
 INTERVAL = 60
+IMAGES = Path(__file__).with_name("images")  # images/corse et images/pyrenees
 
 
 def read_last_id():
@@ -40,14 +47,46 @@ def fetch_new(page):
     return sorted((n for n in activity if n["id"] > last_id), key=lambda n: n["id"])
 
 
-def handle(notification):
-    subject = notification.get("payload", {}).get("subject", "")
-    print(f"[{notification['type']}] {notification['from']} : {subject}\n  {SITE}{notification['href']}", flush=True)
+def parse_command(text):
+    """Renvoie « corse », « pyrenees » ou None."""
+    text = "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+    match = re.search(r"@\S+\s+image\s+(corse|pyrenees)\b", text)
+    return match and match[1]
+
+
+def pick_image(theme):
+    images = [f for f in (IMAGES / theme).glob("*") if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".gif", ".webp")]
+    return random.choice(images) if images else None
+
+
+def read_message(page, notification):
+    page.goto(SITE + notification["href"])
+    message_id = re.search(r"/message/(\d+)", notification["href"])[1]
+    try:
+        return page.locator(f"#message_{message_id}").inner_text(timeout=10_000)
+    except TimeoutError:
+        return None
+
+
+def handle(page, notification):
+    if notification["type"] != "mention":
+        return
+    where = f"{notification['from']} : {SITE}{notification['href']}"
+    text = read_message(page, notification)
+    if text is None:
+        print(f"Message introuvable, ignoré. {where}", flush=True)
+        return
+    theme = parse_command(text)
+    if not theme:
+        print(f"Mention sans commande. {where}", flush=True)
+        return
+    image = pick_image(theme)
+    print(f"Commande « {theme} » → {image or f'aucune image dans {IMAGES / theme}'}. {where}", flush=True)
 
 
 def run_once(page):
     for notification in fetch_new(page):
-        handle(notification)
+        handle(page, notification)
         write_last_id(notification["id"])
 
 

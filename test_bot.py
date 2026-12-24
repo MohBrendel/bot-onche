@@ -15,6 +15,12 @@ reply = {"status": 200, "body": ""}
 
 class FakeApi(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith("/message/"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write('<p id="message_5"><a>@Bot</a> image <b>Pyrénées</b></p>'.encode())
+            return
         body = reply["body"].encode()
         etag = f'"{hashlib.md5(body).hexdigest()}"'
         cached = reply["status"] == 200 and self.headers.get("If-None-Match") == etag
@@ -45,9 +51,22 @@ first = bot.FIRST_ID
 
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     bot.LAST_ID = Path(tmp) / "last_id.txt"  # ne touche jamais au vrai suivi
-    seen = []
-    bot.handle = lambda n: seen.append(n["id"])
     page = p.chromium.launch().new_page()
+
+    assert bot.parse_command(bot.read_message(page, notification(5))) == "pyrenees"
+    assert bot.parse_command("Salut @Bot  IMAGE\ncorse stp") == "corse"
+    for text in ("image corse", "@Bot corse", "@Bot image corsaire", "@Bot une image corse", "@Bot image alpes"):
+        assert bot.parse_command(text) is None, text
+
+    bot.IMAGES = Path(tmp)
+    assert bot.pick_image("corse") is None
+    (bot.IMAGES / "corse").mkdir()
+    for name in ("a.JPG", "notes.txt"):
+        (bot.IMAGES / "corse" / name).touch()
+    assert bot.pick_image("corse").name == "a.JPG"
+
+    seen = []
+    bot.handle = lambda page, n: seen.append(n["id"])
 
     answer(first, first - 1)
     bot.run_once(page)
